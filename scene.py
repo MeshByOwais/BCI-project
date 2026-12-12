@@ -1,5 +1,7 @@
 import random
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 
 import pygame
 
@@ -30,30 +32,41 @@ class Camera:
         return pygame.Rect(x - self.x, y - self.y, width, height)
 
 
+@cache
+def load_buildings():
+    folder = Path(__file__).with_name("assets")
+    buildings = []
+    for filename in (
+        "karachi-apartment-study.png",
+        "karachi-apartment-wide.png",
+        "karachi-mosque.png",
+    ):
+        image = pygame.image.load(folder / filename)
+        image = image.subsurface(image.get_bounding_rect())
+        width, height = image.get_size()
+        buildings.append(pygame.transform.scale(image, (width * 2, height * 2)))
+    return tuple(buildings)
+
+
 def draw_skyline(screen, camera, sky_seed):
     screen.fill((42, 52, 78))
-    screen_width, screen_height = screen.get_size()
+    street_y = int(400 - camera.y)
+    screen.fill((28, 35, 54), (0, max(0, street_y), screen.get_width(), screen.get_height()))
+
     bg_x = int(camera.x // 4)
-    first_chunk = (bg_x - 120) // 400
-    last_chunk = (bg_x + screen_width - 1) // 400
-    windows = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+    buildings = load_buildings()
+    chunk_width = sum(image.get_width() for image in buildings) + 80
+    first_chunk = bg_x // chunk_width
+    last_chunk = (bg_x + screen.get_width() - 1) // chunk_width
 
     for chunk in range(first_chunk, last_chunk + 1):
-        # The same chunk should look the same if you turn around.
         rng = random.Random(sky_seed + chunk * 7919)
-        for _ in range(4):
-            x = chunk * 400 + rng.randrange(0, 341) - bg_x
-            width = 56 + rng.randrange(0, 13) * 4
-            height = 140 + rng.randrange(0, 46) * 4
-            y = screen_height - height
-            pygame.draw.rect(screen, (28, 35, 54), (x, y, width, height))
-
-            for wy in range(y + 16, screen_height - 27, 24):
-                for wx in range(x + 10, x + width - 17, 18):
-                    if rng.random() > 0.35:
-                        pygame.draw.rect(windows, (245, 214, 122, 178), (wx, wy, 8, 10))
-
-    screen.blit(windows, (0, 0))
+        row = list(buildings)
+        rng.shuffle(row)
+        x = chunk * chunk_width + rng.randint(12, 24) - bg_x
+        for image in row:
+            screen.blit(image, (x, street_y - image.get_height()))
+            x += image.get_width() + rng.randint(12, 24)
 
 
 def draw_ground(screen, camera, platforms, decorations):
@@ -61,6 +74,14 @@ def draw_ground(screen, camera, platforms, decorations):
         pygame.draw.rect(screen, color, camera.screen_rect(*tile))
     for tile in platforms:
         pygame.draw.rect(screen, (76, 204, 127), camera.screen_rect(*tile))
+
+
+def draw_key(screen, camera, key):
+    x, y = camera.screen_rect(*key).topleft
+    gold = (235, 191, 92)
+    pygame.draw.rect(screen, gold, (x, y, 8, 8), 2)
+    pygame.draw.rect(screen, gold, (x + 7, y + 3, 11, 2))
+    pygame.draw.rect(screen, gold, (x + 14, y + 5, 2, 4))
 
 
 def draw_characters(screen, camera, player, npcs, hero_frame):

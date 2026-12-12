@@ -20,10 +20,13 @@ NPC_DEFINITIONS = {
     "B": {
         "id": "lookout",
         "color": (245, 185, 110),
-        "choices": ("Traveler!", "X Any tips?", "Y Who are you?", "Z Bye."),
+        "choices": ("I lost my key.", "X I'll find it", "Y Where is it?", "Z Later"),
         "replies": {
-            pygame.K_x: {"text": ("Stay careful...",)},
-            pygame.K_y: {"text": ("Just a lookout.",)},
+            pygame.K_x: {
+                "text": ("It's at the end of the obby.", "Bring it back to me, please."),
+                "start_quest": "return_key",
+            },
+            pygame.K_y: {"text": ("Keep going right.", "It should be on the last tile.")},
             pygame.K_z: {"text": ("Safe travels.",)},
         },
     },
@@ -77,7 +80,11 @@ class Conversations:
     def __init__(self, npcs, font):
         self.npcs = npcs
         self.active = None
-        self.quests = {"reach_b": {"title": "Find the Lookout", "state": "not_started"}}
+        self.quests = {
+            "reach_b": {"title": "Find the Lookout", "state": "not_started"},
+            "return_key": {"title": "Return the Key", "state": "not_started"},
+        }
+        self.key_returned = make_bubble(font, ("That's my key!", "Thanks for bringing it back."))
         self.prompt = font.render("E to talk", False, (255, 255, 255))
 
     @staticmethod
@@ -114,11 +121,23 @@ class Conversations:
                     other.dialogue = None
                 npc.dialogue = npc.choice_bubble
                 self.active = npc
+                if npc.npc_id == "lookout":
+                    self.talk_to_lookout(npc)
         elif self.active is npc and npc.dialogue is npc.choice_bubble and key in npc.reply_bubbles:
             npc.dialogue = npc.reply_bubbles[key]
             quest_id = npc.replies[key].get("start_quest")
             if quest_id and self.quests[quest_id]["state"] == "not_started":
                 self.quests[quest_id]["state"] = "active"
+
+    def talk_to_lookout(self, npc):
+        if self.quests["reach_b"]["state"] == "active":
+            self.quests["reach_b"]["state"] = "complete"
+
+        quest = self.quests["return_key"]
+        if quest["state"] == "carrying":
+            quest["state"] = "complete"
+        if quest["state"] == "complete":
+            npc.dialogue = self.key_returned
 
     def draw(self, screen, player, camera):
         for npc in self.npcs:

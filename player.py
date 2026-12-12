@@ -6,6 +6,9 @@ import pygame
 SPAWN = (50.0, 50.0)
 COYOTE_TIME = 0.1
 JUMP_BUFFER_TIME = 0.1
+DASH_TIME = 0.24
+DASH_SPEED = 900.0
+DASH_COOLDOWN = 0.45
 
 
 @dataclass
@@ -21,17 +24,33 @@ class Player:
     on_ground: bool = False
     coyote_timer: float = 0.0
     jump_buffer_timer: float = 0.0
+    facing: int = 1
+    dash_time: float = 0.0
+    dash_cooldown: float = 0.0
 
     @property
     def center(self):
         return self.x + self.w / 2, self.y + self.h / 2
 
-    def walk(self, keys, dt):
-        dx = 0.0
-        if keys[pygame.K_a]:
-            dx -= self.speed * dt
-        if keys[pygame.K_d]:
-            dx += self.speed * dt
+    def walk(self, keys, dt, dash_pressed=False):
+        direction = int(keys[pygame.K_d]) - int(keys[pygame.K_a])
+        walk_speed = direction * self.speed
+        self.dash_cooldown = max(0.0, self.dash_cooldown - dt)
+
+        if direction and self.dash_time == 0:
+            self.facing = direction
+        if dash_pressed and self.dash_cooldown == 0:
+            self.dash_time = DASH_TIME
+            self.dash_cooldown = DASH_COOLDOWN
+
+        dx = walk_speed * dt
+        if self.dash_time > 0:
+            # the dash slows down as the timer runs out
+            step = min(dt, self.dash_time)
+            slide = (self.dash_time - step / 2) / DASH_TIME
+            dx += (self.facing * DASH_SPEED - walk_speed) * slide * step
+            self.dash_time -= step
+
         self.x += dx
         return dx
 
@@ -91,3 +110,5 @@ class Player:
         if self.y > screen_height:
             self.x, self.y = SPAWN
             self.vy = 0.0
+            self.dash_time = 0.0
+            self.dash_cooldown = 0.0
